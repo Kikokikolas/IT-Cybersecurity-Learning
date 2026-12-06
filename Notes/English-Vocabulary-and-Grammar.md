@@ -273,3 +273,16 @@ Fonte: `Physics/Waves/Frequency-Amplitude-and-Wavelength.md`.
 | Before | Correct | Explicação |
 | --- | --- | --- |
 | It is measured in Hertz (Hz). | It is measured in hertz (Hz). | O nome da unidade escreve-se em minúsculas; o símbolo conserva a grafia *Hz*. |
+
+## 2026-12-06 — MD2PDF Lab Notes
+
+Fonte: [MD2PDF Lab Notes](../Labs/TryHackMe/MD2PDF/Anotations.md).
+
+### Spelling and Vocabulary
+
+| Before | Correct | Explicação |
+| --- | --- | --- |
+| declarates | declares | O verbo é *to declare*; a 3.ª pessoa é *declares*, não *declarates*. |
+| codification | encoding | Para conjuntos de caracteres (UTF-8) usa-se *encoding*; *codification* é um falso amigo. |
+| doesnt | doesn't | A contração de *does not* leva apóstrofo: *doesn't*. |
+| mantains | maintains | Escreve-se *maintains* (de *to maintain*), com «i» antes do «n». |
