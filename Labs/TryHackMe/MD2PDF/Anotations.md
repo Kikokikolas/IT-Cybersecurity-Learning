@@ -349,3 +349,62 @@ Common DB ports and their protocols (none are HTTP):
 
 Conclusion: talk to the DB raw via this SSRF -> no (wrong protocol). Reach DB
 data through the app's internal endpoints -> yes.
+
+## Attack Chain Summary
+
+1. **Recon** - Nmap -> ports 22 (SSH), 80 (HTTP), 5000. Port 80 serves a
+   Markdown-to-PDF converter.
+2. **Read the source** - the JavaScript posts the input to `/convert`; the
+   **server** is what renders it.
+3. **Input test** - `<b>` and `<h1>` render in the PDF -> the server processes
+   HTML, not just Markdown.
+4. **Resource-loading tag** - tags like `<iframe>` force the renderer to *fetch*
+   a resource.
+5. **Out-of-band SSRF confirmation** - pointed `<iframe>` at my own listener;
+   the request reached my log -> the server fetches on my behalf (SSRF proven).
+6. **Pivot to internal** - swapped my IP for `127.0.0.1`; `http://127.0.0.1:5000`
+   rendered the app -> reached the inside.
+7. **`file://` attempt** - `file:///etc/passwd` returned Bad Request. The engine
+   **blocks local file access**, so the LFI route is closed. (Useful signal, not
+   a dead end: it told me to go via internal HTTP.)
+8. **Internal path discovery** - since internal `http://` works, explored paths
+   on port 5000. `/admin` returned the flag.
+
+Root cause: the app renders attacker-controlled HTML with the **server's**
+network position and privileges, and never validates what `src`/`href` may point
+to. Whoever controls the HTML controls where the server fetches from.
+
+## Remediation (how a security engineer would fix this)
+
+Defense in depth - no single control, several layers:
+
+### 1. Sanitize the input (don't render raw HTML)
+- Treat the input as Markdown only. Render Markdown to a **safe subset** of HTML
+  and **strip/escape** dangerous tags: `<iframe>`, `<img>`, `<object>`,
+  `<embed>`, `<script>`, `<link>`, and any `src`/`href` to non-approved targets.
+- Use an allowlist (only known-safe tags/attributes), never a blocklist.
+
+### 2. Lock down the PDF renderer
+- Disable local file access (e.g. wkhtmltopdf: `--disable-local-file-access`).
+- Disable or restrict outbound requests; block non-HTTP schemes (`file://`,
+  `gopher://`, `ftp://`, ...).
+- Run the renderer headless with JavaScript disabled if not needed.
+
+### 3. Network isolation (egress filtering)
+- Run the renderer in a sandbox / separate network namespace with **no route**
+  to `127.0.0.1`, link-local `169.254.169.254` (cloud metadata), or internal
+  RFC1918 ranges. The renderer should only reach what it truly needs (ideally
+  nothing).
+- Validate the **resolved IP** of any allowed URL to stop DNS-rebinding.
+
+### 4. Don't trust network position (fix the real weakness)
+- `/admin` was reachable just because the request came from localhost. That is
+  the deeper bug. Protect internal endpoints with **authentication/authorization**,
+  not by hiding them behind a proxy. "Internal" is not a security boundary.
+
+### 5. Least privilege
+- Run the renderer as a low-privileged user, in a container, with a read-only
+  filesystem, so even a successful file read exposes nothing sensitive.
+
+Single most important fix: **never render untrusted HTML server-side.** Convert
+Markdown to a sanitized HTML subset; the SSRF/LFI disappears at the source.
